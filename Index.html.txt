@@ -1,0 +1,67 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Silent Video Recorder</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="script.js" defer></script>
+</head>
+
+<body>
+
+  <main class="container">
+
+    <h1>Silent Video Recorder</h1>
+    <p class="subtitle">
+      Record video without audio and save it automatically.
+    </p>
+
+    <button id="connectBtn" class="google-btn">
+      Connect Google Account
+    </button>
+
+    <div class="camera-container">
+      <video id="preview" autoplay muted playsinline></video>
+      <div id="cameraMessage">Camera preview will appear here</div>
+    </div>
+
+    <div class="controls">
+      <button id="cameraBtn" disabled>
+        Enable Camera
+      </button>
+
+      <button id="startBtn" disabled>
+        Start Recording
+      </button>
+
+      <button id="stopBtn" disabled>
+        Stop Recording
+      </button>
+    </div>
+
+    <div class="timer" id="timer">00:00</div>
+
+    <div class="progress-container">
+      <progress id="progress" value="0" max="100"></progress>
+      <div id="progressText">0%</div>
+    </div>
+
+    <div id="status" class="status">
+      Connect your Google account to begin.
+    </div>
+
+    <p class="note">
+      Maximum recording time: 5 minutes.
+      Microphone is not requested.
+    </p>
+
+  </main>
+
+</body>
+</html>
