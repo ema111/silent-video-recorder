@@ -1,6 +1,7 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,7 +21,7 @@
     <h1>Silent Video Recorder</h1>
 
     <p class="subtitle">
-      Record video without audio and save it automatically.
+      Record high-quality video without audio and save automatically.
     </p>
 
     <button id="connectBtn" class="google-btn">
@@ -28,6 +29,7 @@
     </button>
 
     <div class="filename-container">
+
       <input
         type="text"
         id="fileName"
@@ -35,13 +37,22 @@
         maxlength="100"
         autocomplete="off"
       >
+
     </div>
 
     <div class="camera-container">
-      <video id="preview" autoplay muted playsinline></video>
+
+      <video
+        id="preview"
+        autoplay
+        muted
+        playsinline
+      ></video>
+
       <div id="cameraMessage">
         Camera preview will appear here
       </div>
+
     </div>
 
     <div class="controls">
@@ -60,7 +71,9 @@
 
     </div>
 
-    <div class="timer" id="timer">00:00</div>
+    <div class="timer" id="timer">
+      00:00
+    </div>
 
     <div class="progress-container">
 
