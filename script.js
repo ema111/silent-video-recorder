@@ -47,6 +47,9 @@ let isUploading = false;
 
 let currentFileName = '';
 
+let ffmpeg = null;
+let ffmpegLoading = null;
+
 
 // ======================================
 // HTML ELEMENTS
@@ -87,7 +90,7 @@ const statusBox =
 
 
 // ======================================
-// STATUS DISPLAY
+// STATUS
 // ======================================
 
 function showStatus(message) {
@@ -95,7 +98,6 @@ function showStatus(message) {
   statusBox.textContent = message;
 
 }
-
 
 function showProgress(value) {
 
@@ -149,7 +151,7 @@ function connectGoogle() {
         cameraBtn.disabled = false;
 
         showStatus(
-          'Google connected successfully. Enter filename and enable back camera.'
+          'Google connected. Enter filename and enable back camera.'
         );
 
       }
@@ -164,7 +166,7 @@ function connectGoogle() {
 
 
 // ======================================
-// CAMERA - BACK CAMERA
+// BACK CAMERA
 // ======================================
 
 async function enableCamera() {
@@ -174,16 +176,14 @@ async function enableCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
 
       throw new Error(
-        'Camera access requires HTTPS or localhost.'
+        'Camera requires HTTPS or localhost.'
       );
 
     }
 
     cameraBtn.disabled = true;
 
-    showStatus(
-      'Starting back camera...'
-    );
+    showStatus('Starting back camera...');
 
     cameraStream =
       await navigator.mediaDevices.getUserMedia({
@@ -191,15 +191,15 @@ async function enableCamera() {
         video: {
 
           facingMode: {
-            exact: 'environment'
+            ideal: 'environment'
           },
 
           width: {
-            ideal: 1280
+            ideal: 1920
           },
 
           height: {
-            ideal: 720
+            ideal: 1080
           }
 
         },
@@ -217,7 +217,7 @@ async function enableCamera() {
     startBtn.disabled = false;
 
     showStatus(
-      'Back camera ready. Enter filename if not already entered, then start recording.'
+      'Back camera ready. Enter filename and start recording.'
     );
 
   } catch (error) {
@@ -225,8 +225,174 @@ async function enableCamera() {
     cameraBtn.disabled = false;
 
     showStatus(
-      'Back camera error: ' + error.message
+      'Camera error: ' + error.message
     );
+
+  }
+
+}
+
+
+// ======================================
+// LOAD FFMPEG
+// ======================================
+
+async function loadFFmpeg() {
+
+  if (ffmpeg) {
+    return ffmpeg;
+  }
+
+  if (ffmpegLoading) {
+    return ffmpegLoading;
+  }
+
+  ffmpegLoading = (async () => {
+
+    const { FFmpeg } = await import(
+      'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'
+    );
+
+    const { toBlobURL } = await import(
+      'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js'
+    );
+
+    const instance = new FFmpeg();
+
+    const baseURL =
+      'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+
+    showStatus('Loading MP4 conversion engine...');
+
+    await instance.load({
+
+      coreURL: await toBlobURL(
+        `${baseURL}/ffmpeg-core.js`,
+        'text/javascript'
+      ),
+
+      wasmURL: await toBlobURL(
+        `${baseURL}/ffmpeg-core.wasm`,
+        'application/wasm'
+      )
+
+    });
+
+    ffmpeg = instance;
+
+    return instance;
+
+  })();
+
+  try {
+
+    return await ffmpegLoading;
+
+  } catch (error) {
+
+    ffmpegLoading = null;
+
+    throw error;
+
+  }
+
+}
+
+
+// ======================================
+// CONVERT VIDEO TO GENUINE MP4
+// ======================================
+
+async function convertToMP4(blob, mimeType) {
+
+  const engine = await loadFFmpeg();
+
+  showStatus(
+    'Converting video to MP4. Please wait...'
+  );
+
+  const extension =
+    mimeType.toLowerCase().includes('mp4')
+      ? 'mp4'
+      : 'webm';
+
+  const inputName = 'input.' + extension;
+
+  const outputName = 'output.mp4';
+
+  try {
+
+    await engine.writeFile(
+
+      inputName,
+
+      new Uint8Array(
+        await blob.arrayBuffer()
+      )
+
+    );
+
+    const result = await engine.exec([
+
+      '-i', inputName,
+
+      '-map', '0:v:0',
+
+      '-an',
+
+      '-c:v', 'libx264',
+
+      '-preset', 'ultrafast',
+
+      '-crf', '23',
+
+      '-pix_fmt', 'yuv420p',
+
+      '-movflags', '+faststart',
+
+      outputName
+
+    ]);
+
+    if (result !== 0) {
+
+      throw new Error(
+        'FFmpeg could not convert the recording.'
+      );
+
+    }
+
+    const output = await engine.readFile(
+      outputName
+    );
+
+    if (!output || output.length === 0) {
+
+      throw new Error(
+        'Converted MP4 file is empty.'
+      );
+
+    }
+
+    return new Blob(
+
+      [output],
+
+      {
+        type: 'video/mp4'
+      }
+
+    );
+
+  } finally {
+
+    try {
+      await engine.deleteFile(inputName);
+    } catch (error) {}
+
+    try {
+      await engine.deleteFile(outputName);
+    } catch (error) {}
 
   }
 
@@ -242,14 +408,12 @@ function startRecording() {
   if (!cameraStream || !accessToken) {
 
     showStatus(
-      'Connect Google and enable the back camera first.'
+      'Connect Google and enable camera first.'
     );
 
     return;
 
   }
-
-  // Validate filename
 
   const enteredName =
     fileNameInput.value.trim();
@@ -278,8 +442,6 @@ function startRecording() {
 
   }
 
-  // Keep filename fixed during recording
-
   currentFileName = enteredName;
 
   fileNameInput.disabled = true;
@@ -291,9 +453,13 @@ function startRecording() {
   showProgress(0);
 
 
-  // Check supported recording format
+  // Supported recording formats
 
   const supportedTypes = [
+
+    'video/mp4;codecs=avc1.42E01E',
+
+    'video/mp4',
 
     'video/webm;codecs=vp9',
 
@@ -304,7 +470,9 @@ function startRecording() {
   ];
 
   const mimeType = supportedTypes.find(type =>
+
     MediaRecorder.isTypeSupported(type)
+
   );
 
   if (!mimeType) {
@@ -312,7 +480,7 @@ function startRecording() {
     fileNameInput.disabled = false;
 
     showStatus(
-      'Video recording is not supported by this browser.'
+      'This browser does not support the required video recording formats.'
     );
 
     return;
@@ -322,18 +490,24 @@ function startRecording() {
 
   try {
 
-    recorder = new MediaRecorder(cameraStream, {
+    recorder = new MediaRecorder(
 
-      mimeType: mimeType
+      cameraStream,
 
-    });
+      {
+
+        mimeType: mimeType
+
+      }
+
+    );
 
   } catch (error) {
 
     fileNameInput.disabled = false;
 
     showStatus(
-      'Could not start recorder: ' + error.message
+      'Recorder error: ' + error.message
     );
 
     return;
@@ -341,7 +515,7 @@ function startRecording() {
   }
 
 
-  // Collect video data
+  // Collect video chunks
 
   recorder.ondataavailable = event => {
 
@@ -354,26 +528,27 @@ function startRecording() {
   };
 
 
-  // Recording stopped
+  // Stop and process recording
 
   recorder.onstop = async () => {
 
     clearInterval(timerInterval);
 
     const videoBlob = new Blob(
+
       recordedChunks,
+
       {
         type: mimeType
       }
+
     );
 
     recordedChunks = [];
 
     if (videoBlob.size === 0) {
 
-      showStatus(
-        'No video was recorded.'
-      );
+      showStatus('No video was recorded.');
 
       fileNameInput.disabled = false;
 
@@ -383,7 +558,34 @@ function startRecording() {
 
     }
 
-    await saveRecording(videoBlob);
+    startBtn.disabled = true;
+
+    stopBtn.disabled = true;
+
+    try {
+
+      const mp4Blob = await convertToMP4(
+        videoBlob,
+        mimeType
+      );
+
+      await saveRecording(mp4Blob);
+
+    } catch (error) {
+
+      console.error(error);
+
+      showStatus(
+        'MP4 conversion failed: ' + error.message
+      );
+
+      currentFileName = '';
+
+      fileNameInput.disabled = false;
+
+      startBtn.disabled = false;
+
+    }
 
   };
 
@@ -403,10 +605,12 @@ function startRecording() {
 
     fileNameInput.disabled = false;
 
+    currentFileName = '';
+
   };
 
 
-  // Start recording
+  // Begin recording
 
   recorder.start(1000);
 
@@ -431,13 +635,15 @@ function startRecording() {
 
 
 // ======================================
-// RECORDING TIMER
+// TIMER
 // ======================================
 
 function updateTimer() {
 
   const seconds = Math.floor(
+
     (Date.now() - recordingStart) / 1000
+
   );
 
   const minutes = Math.floor(seconds / 60);
@@ -481,7 +687,7 @@ function stopRecording() {
   clearInterval(timerInterval);
 
   showStatus(
-    'Recording stopped. Preparing your video...'
+    'Recording stopped. Preparing video...'
   );
 
   recorder.stop();
@@ -496,8 +702,14 @@ function stopRecording() {
 async function saveRecording(blob) {
 
   if (isUploading) {
-
     return;
+  }
+
+  if (blob.type !== 'video/mp4') {
+
+    throw new Error(
+      'The final video is not MP4.'
+    );
 
   }
 
@@ -511,16 +723,13 @@ async function saveRecording(blob) {
 
   showProgress(0);
 
-
-  // Use entered filename
-
-  const fileName = currentFileName + '.mp4';
-
+  const fileName =
+    currentFileName + '.mp4';
 
   try {
 
     showStatus(
-      'Uploading video to Google Drive...'
+      'Uploading MP4 video to Google Drive...'
     );
 
     const file = await uploadToDrive(
@@ -528,19 +737,16 @@ async function saveRecording(blob) {
       fileName
     );
 
-
     showStatus(
       'Video uploaded. Adding URL to Google Sheet...'
     );
 
-
     await appendToSheet(file);
-
 
     showProgress(100);
 
     showStatus(
-      'SUCCESS! Video saved to Drive and URL added to urls.'
+      'SUCCESS! MP4 saved to Drive and URL added to urls.'
     );
 
     timer.textContent = '00:00';
@@ -571,7 +777,7 @@ async function saveRecording(blob) {
 
 
 // ======================================
-// GOOGLE DRIVE RESUMABLE UPLOAD
+// GOOGLE DRIVE UPLOAD
 // ======================================
 
 async function uploadToDrive(blob, fileName) {
@@ -580,7 +786,7 @@ async function uploadToDrive(blob, fileName) {
 
     name: fileName,
 
-    mimeType: blob.type,
+    mimeType: 'video/mp4',
 
     parents: [
       CONFIG.FOLDER_ID
@@ -588,13 +794,14 @@ async function uploadToDrive(blob, fileName) {
 
   };
 
-
   const initUrl =
 
     'https://www.googleapis.com/upload/drive/v3/files' +
 
     '?uploadType=resumable&fields=id,name,webViewLink';
 
+
+  // Initialize upload
 
   const initResponse = await fetch(initUrl, {
 
@@ -606,7 +813,7 @@ async function uploadToDrive(blob, fileName) {
 
       'Content-Type': 'application/json',
 
-      'X-Upload-Content-Type': blob.type,
+      'X-Upload-Content-Type': 'video/mp4',
 
       'X-Upload-Content-Length': blob.size
 
@@ -615,7 +822,6 @@ async function uploadToDrive(blob, fileName) {
     body: JSON.stringify(metadata)
 
   });
-
 
   if (!initResponse.ok) {
 
@@ -626,22 +832,18 @@ async function uploadToDrive(blob, fileName) {
 
   }
 
-
   const sessionUrl =
     initResponse.headers.get('Location');
-
 
   if (!sessionUrl) {
 
     throw new Error(
-      'Google did not return an upload session URL.'
+      'Google did not return upload session URL.'
     );
 
   }
 
-
   let offset = 0;
-
 
   while (offset < blob.size) {
 
@@ -653,8 +855,10 @@ async function uploadToDrive(blob, fileName) {
 
     );
 
-    const chunk = blob.slice(offset, end);
-
+    const chunk = blob.slice(
+      offset,
+      end
+    );
 
     const response = await fetch(sessionUrl, {
 
@@ -677,7 +881,6 @@ async function uploadToDrive(blob, fileName) {
       const receivedRange =
         response.headers.get('Range');
 
-
       if (receivedRange) {
 
         const match =
@@ -696,19 +899,20 @@ async function uploadToDrive(blob, fileName) {
       } else {
 
         throw new Error(
-          'Google has not confirmed receipt of the upload chunk.'
+          'Google has not confirmed the uploaded chunk.'
         );
 
       }
 
     } else if (response.ok) {
 
-      const uploadedFile = await response.json();
+      const uploadedFile =
+        await response.json();
 
       if (!uploadedFile.id) {
 
         throw new Error(
-          'Drive did not return a file ID.'
+          'Drive did not return file ID.'
         );
 
       }
@@ -726,22 +930,22 @@ async function uploadToDrive(blob, fileName) {
 
     }
 
-
     const percentage = Math.round(
+
       offset / blob.size * 100
+
     );
 
     showProgress(percentage);
 
     showStatus(
-      'Uploading video: ' + percentage + '%'
+      'Uploading MP4: ' + percentage + '%'
     );
 
   }
 
-
   throw new Error(
-    'Upload ended without a completed file response.'
+    'Upload ended without completed file response.'
   );
 
 }
@@ -769,7 +973,7 @@ async function appendToSheet(file) {
   );
 
 
-  // Check whether headers exist
+  // Check existing headers
 
   const checkResponse = await fetch(
 
@@ -787,21 +991,19 @@ async function appendToSheet(file) {
 
   );
 
-
   if (!checkResponse.ok) {
 
     throw new Error(
-      'Cannot access the urls tab: ' +
+      'Cannot access urls tab: ' +
       await checkResponse.text()
     );
 
   }
 
-
   const existing = await checkResponse.json();
 
 
-  // Create headers if empty
+  // Create headers if needed
 
   if (
     !existing.values ||
@@ -845,7 +1047,6 @@ async function appendToSheet(file) {
 
     );
 
-
     if (!headerResponse.ok) {
 
       throw new Error(
@@ -858,14 +1059,13 @@ async function appendToSheet(file) {
   }
 
 
-  // Append recording details
+  // Append video details
 
   const appendRange = encodeURIComponent(
 
     "'" + CONFIG.SHEET_NAME + "'!A:D"
 
   );
-
 
   const appendResponse = await fetch(
 
@@ -909,7 +1109,6 @@ async function appendToSheet(file) {
 
   );
 
-
   if (!appendResponse.ok) {
 
     throw new Error(
@@ -922,7 +1121,6 @@ async function appendToSheet(file) {
 
   }
 
-
   return await appendResponse.json();
 
 }
@@ -933,36 +1131,21 @@ async function appendToSheet(file) {
 // ======================================
 
 connectBtn.addEventListener(
-
   'click',
-
   connectGoogle
-
 );
-
 
 cameraBtn.addEventListener(
-
   'click',
-
   enableCamera
-
 );
-
 
 startBtn.addEventListener(
-
   'click',
-
   startRecording
-
 );
 
-
 stopBtn.addEventListener(
-
   'click',
-
   stopRecording
-
 );
