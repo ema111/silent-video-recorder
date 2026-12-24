@@ -18,6 +18,7 @@
   <main class="container">
 
     <h1>Silent Video Recorder</h1>
+
     <p class="subtitle">
       Record video without audio and save it automatically.
     </p>
@@ -26,14 +27,27 @@
       Connect Google Account
     </button>
 
+    <div class="filename-container">
+      <input
+        type="text"
+        id="fileName"
+        placeholder="Enter video filename"
+        maxlength="100"
+        autocomplete="off"
+      >
+    </div>
+
     <div class="camera-container">
       <video id="preview" autoplay muted playsinline></video>
-      <div id="cameraMessage">Camera preview will appear here</div>
+      <div id="cameraMessage">
+        Camera preview will appear here
+      </div>
     </div>
 
     <div class="controls">
+
       <button id="cameraBtn" disabled>
-        Enable Camera
+        Enable Back Camera
       </button>
 
       <button id="startBtn" disabled>
@@ -43,13 +57,17 @@
       <button id="stopBtn" disabled>
         Stop Recording
       </button>
+
     </div>
 
     <div class="timer" id="timer">00:00</div>
 
     <div class="progress-container">
+
       <progress id="progress" value="0" max="100"></progress>
+
       <div id="progressText">0%</div>
+
     </div>
 
     <div id="status" class="status">
