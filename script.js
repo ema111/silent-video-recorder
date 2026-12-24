@@ -514,7 +514,7 @@ async function saveRecording(blob) {
 
   // Use entered filename
 
-  const fileName = currentFileName + '.webm';
+  const fileName = currentFileName + '.mp4';
 
 
   try {
